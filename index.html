@@ -28,7 +28,14 @@ button{font:600 16px system-ui;border:0;border-radius:24px;padding:12px 20px;bac
 #fabs button{width:54px;height:54px;padding:0;background:#fff;color:#15171c;box-shadow:0 4px 14px #0003;font-size:22px}
 .me i{display:grid;place-content:center;width:52px;height:52px;border-radius:50%;background:#fff;color:#1650f5;font:30px sans-serif;box-shadow:0 2px 10px #0005}
 .pin{width:max-content!important;white-space:nowrap;background:#e0343c;color:#fff;border:2px solid #fff;border-radius:20px;padding:3px 8px}
-#preview{bottom:10px;z-index:1500;background:#fff}#preview button{width:100%;margin-top:6px}
+#preview{bottom:10px;z-index:1500;background:#fff;max-height:58vh;overflow:auto}#preview button{width:100%;margin-top:6px}
+.route-card{display:block;width:100%;margin:8px 0;padding:12px 14px;text-align:left;background:#f4f6fb;color:#17191c;border:1px solid #e4e8f0;border-radius:16px}
+.route-card.selected{border:2px solid #1650f5;background:#edf3ff}
+.route-card strong{display:flex;justify-content:space-between;gap:8px;font-size:16px}
+.route-card small{display:block;color:#606875;font-weight:500;margin-top:5px}
+.route-tag{font-size:11px;background:#e4edff;color:#1650f5;padding:3px 7px;border-radius:20px;white-space:nowrap}
+.route-meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:7px;font-size:13px;color:#303640}
+#routeChoices{max-height:34vh;overflow:auto}
 #list{list-style:none;padding:0;max-height:22vh;overflow:auto}#list li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee}
 .page{position:fixed;inset:0;z-index:1800;background:#f4f5f9;padding:24px;overflow:auto}
 .page label{display:flex;justify-content:space-between;background:#fff;padding:16px;border-bottom:1px solid #eee}
@@ -48,7 +55,7 @@ button{font:600 16px system-ui;border:0;border-radius:24px;padding:12px 20px;bac
 <div id="speed"><div id="limit" hidden></div><div id="kmh">0<br><small>km/h</small></div><small id="gps">GPS…</small></div>
 <div id="fabs"><button id="center" aria-label="Recentrer">➤</button><button id="sound" aria-label="Son">🔊</button><button id="layers" aria-label="Vue satellite">◈</button><button id="gear" aria-label="Réglages">⚙️</button></div>
 <div id="bottom" class="box"><div><b id="eta">En attente du GPS</b><span id="sub"></span></div><button id="stop" hidden>Arrêter</button></div>
-<div id="preview" class="box" hidden><b id="sum"></b><div>Sur l’itinéraire : <span id="total"></span></div><ul id="list"></ul><button id="go">Démarrer la navigation</button><button id="cancel">Annuler</button></div>
+<div id="preview" class="box" hidden><b id="sum">Choisissez votre itinéraire</b><div id="routeChoices"></div><div>Sur l’itinéraire : <span id="total"></span></div><ul id="list"></ul><button id="go">Démarrer la navigation</button><button id="cancel">Annuler</button></div>
 <section id="settings" class="page" hidden><h2>Réglages</h2>
 <label>Alertes<input type="checkbox" data-k="alerts"></label><label>Zones de danger (légal en France)<input type="checkbox" data-k="legal"></label>
 <label>Son des alertes<input type="checkbox" data-k="sound"></label><label>Limitation de vitesse<input type="checkbox" data-k="limit"></label>
@@ -75,7 +82,7 @@ map.on('load',()=>{
   if(route)set('route',[feat('LineString',route.pts.map(ll))]);
   draw();
 });
-let zones=[],pos,me,dest,route,line,audio,seen=new Set(),lastCalc=0;
+let zones=[],pos,me,dest,route,line,audio,seen=new Set(),lastCalc=0,alternatives=[],selectedRoute=0;
 
 // Zones de danger : la position exacte du radar n'est jamais affichée ni centrée
 function toZones(csv){
@@ -112,21 +119,85 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){update();
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
 
 let busy=false;
+const ROUTE_API='https://data.geopf.fr/navigation/itineraire';
+async function fetchRoute(to,optimization='fastest',avoidMotorways=false){
+  const params=new URLSearchParams({
+    resource:'bdtopo-osrm',profile:'car',optimization,
+    start:`${pos.lng},${pos.lat}`,end:to,
+    getSteps:'true',geometryFormat:'geojson',
+    distanceUnit:'meter',timeUnit:'second',crs:'EPSG:4326'
+  });
+  if(avoidMotorways){
+    params.set('constraints',JSON.stringify({constraintType:'banned',key:'wayType',operator:'=',value:'autoroute'}));
+  }
+  const r=await fetch(`${ROUTE_API}?${params}`);
+  if(!r.ok)throw new Error('Calcul indisponible');
+  const j=await r.json();
+  if(!j.geometry?.coordinates?.length)throw new Error('Géométrie absente');
+  const pts=j.geometry.coordinates.map(([x,y])=>L.latLng(y,x));
+  let total=0;const cum=pts.map((p,i)=>total+=i?map.distance(pts[i-1],p):0);
+  const raw=j.portions?.flatMap(p=>p.steps)??j.steps??[];
+  const scale=total/(raw.reduce((a,b)=>a+(Number(b.distance)||0),0)||total);
+  let d=0;const steps=raw.map(st=>{const o={...st,at:d*scale};d+=(Number(st.distance)||0);return o});
+  const duration=Number(j.duration)||0;
+  // Le service IGN ne garantit pas un tarif de péage. On ne déclare un péage
+  // que si une métadonnée explicite est présente dans la réponse.
+  const blob=JSON.stringify(j).toLowerCase();
+  const tollKnown=/(toll|peage|péage)/.test(blob);
+  const hasToll=tollKnown && /(toll.{0,30}(true|yes|1)|(?:peage|péage).{0,30}(true|yes|1))/.test(blob);
+  return {pts,cum,steps,total,duration,optimization,avoidMotorways,hasToll:tollKnown?hasToll:null,raw:j};
+}
 async function calculate(){
   if(busy)return;busy=true;lastCalc=Date.now();const to=dest;
+  $('instr').textContent='Recherche de 3 itinéraires…';
   try{
-    const r=await fetch(`https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&start=${pos.lng},${pos.lat}&end=${to}&getSteps=true&geometryFormat=geojson&distanceUnit=meter&timeUnit=second`);
-    if(!r.ok)throw 0;const j=await r.json();
+    const specs=[
+      {name:'Le plus rapide',tag:'Temps de trajet',optimization:'fastest',avoidMotorways:false},
+      {name:'Le plus écologique',tag:'Distance et CO₂ estimé',optimization:'shortest',avoidMotorways:false},
+      {name:'Le plus économique',tag:'Évite les autoroutes',optimization:'fastest',avoidMotorways:true}
+    ];
+    const results=await Promise.allSettled(specs.map(x=>fetchRoute(to,x.optimization,x.avoidMotorways)));
     if(to!==dest)return;
-    const pts=j.geometry.coordinates.map(([x,y])=>L.latLng(y,x));
-    let s=0;const cum=pts.map((p,i)=>s+=i?map.distance(pts[i-1],p):0);
-    const raw=j.portions?.flatMap(p=>p.steps)??j.steps??[];
-    const k=s/(raw.reduce((a,b)=>a+b.distance,0)||s);
-    let d=0;const steps=raw.map(st=>{const o={...st,at:d*k};d+=st.distance;return o});
-    route={pts,cum,steps,total:s,duration:j.duration,said:new Set()};
-    line=L.polyline(pts);set('route',[feat('LineString',pts.map(ll))]);
-    $('form').hidden=true;list();
+    alternatives=results.map((r,i)=>r.status==='fulfilled'?({...r.value,...specs[i]}):null).filter(Boolean);
+    if(!alternatives.length)throw new Error('Aucun itinéraire disponible');
+    selectedRoute=0;selectRoute(0);
+    $('form').hidden=true;list();preview(true);
+    $('sum').textContent=`${alternatives.length} itinéraire${alternatives.length>1?'s':' trouvé'} — choisissez votre parcours`;
   }finally{busy=false}
+}
+function selectRoute(index){
+  const chosen=alternatives[index];if(!chosen)return;
+  selectedRoute=index;route={...chosen,said:new Set()};
+  line=L.polyline(route.pts);
+  set('route',[feat('LineString',route.pts.map(ll))]);
+  const b=line.getBounds();
+  map.fitBounds([[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],{pitch:45,bearing:0,padding:{top:110,bottom:390,left:30,right:30}});
+  renderRouteChoices();
+  list();
+}
+function estimateCo2(r){
+  // Estimation indicative : véhicule essence consommant 6,5 L/100 km et 2,31 kg CO₂/L.
+  return (r.total/1000*6.5/100*2.31).toFixed(1).replace('.',',')+' kg';
+}
+function renderRouteChoices(){
+  $('routeChoices').replaceChildren(...alternatives.map((r,i)=>{
+    const b=document.createElement('button');b.type='button';
+    b.className='route-card'+(i===selectedRoute?' selected':'');
+    const title=document.createElement('strong');
+    const name=document.createElement('span');name.textContent=r.name;
+    const tag=document.createElement('span');tag.className='route-tag';tag.textContent=r.tag;
+    title.append(name,tag);
+    const meta=document.createElement('div');meta.className='route-meta';
+    const duration=document.createElement('span');duration.textContent=dur(r.duration);
+    const distance=document.createElement('span');distance.textContent=fmt(r.total);
+    const emissions=document.createElement('span');emissions.textContent='≈ '+estimateCo2(r)+' CO₂';
+    const toll=document.createElement('span');
+    toll.textContent=r.hasToll===true?'€ Péage détecté':r.hasToll===false?'Sans péage détecté':'Péage non vérifié';
+    meta.append(duration,distance,emissions,toll);
+    b.append(title,meta);
+    b.onclick=()=>selectRoute(i);
+    return b;
+  }));
 }
 const geo=async q=>(await(await fetch('https://data.geopf.fr/geocodage/search?autocomplete=1&limit=4&q='+encodeURIComponent(q)+(pos?`&lat=${pos.lat}&lon=${pos.lng}`:''))).json()).features;
 async function trip(f){
@@ -167,7 +238,7 @@ function list(){
   route.radars=zones.filter(z=>b.contains(z.x)&&near(z.x).gap<60).map(z=>({z,at:cfg.legal?Math.max(0,near(z.c).at-z.len/2):near(z.x).at})).sort((a,b)=>a.at-b.at);
   $('total').textContent=route.radars.length+(cfg.legal?' zones de danger':' radars fixes');
   $('list').innerHTML=route.radars.map(r=>`<li><span>📷 ${cfg.legal?'Zone de danger':'Radar fixe'}</span><small>à ${fmt(r.at)}</small></li>`).join('');
-  $('sum').textContent=`Le plus rapide : ${dur(route.duration)}, ${fmt(route.total)}`;draw();
+  $('sum').textContent=`${route.name||'Itinéraire sélectionné'} : ${dur(route.duration)}, ${fmt(route.total)}`;renderRouteChoices();draw();
 }
 function preview(on){$('preview').hidden=!on;if(!on)return;const b=line.getBounds();map.fitBounds([[b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()]],{pitch:45,bearing:0,padding:{top:110,bottom:320,left:30,right:30}})}
 function guide(){
