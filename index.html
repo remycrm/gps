@@ -12,11 +12,11 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
-    :root{--blue:#1677ee;--blue2:#dcecff;--green:#00b86b;--red:#df251b;--ink:#08090b;--muted:#85878b;--line:#111;--paper:#fff;--map:#d8edaa;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Arial,sans-serif;color:var(--ink)}
+    :root{--blue:#1677ee;--blue2:#dcecff;--green:#00b86b;--red:#df251b;--ink:#08090b;--muted:#85878b;--line:#111;--paper:#fff;--map:#f4f6f8;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Arial,sans-serif;color:var(--ink)}
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}
     button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #85b8ff;outline-offset:2px}
-    #map{position:fixed;inset:0;background:#e4efcd}
+    #map{position:fixed;inset:0;background:#f4f6f8}
     .maplibregl-ctrl-bottom-left{bottom:calc(7px + var(--safe-bottom));left:8px}.maplibregl-ctrl-attrib{font-size:9px!important;opacity:.82}
     .maplibregl-ctrl-logo{display:none!important}
     .screen{position:fixed;inset:0;pointer-events:none;z-index:5}
@@ -217,7 +217,7 @@
         <label class="setting-row"><span>Mode économie de données<small>Limiter les rafraîchissements</small></span><input type="checkbox" data-setting="lowData"></label>
       </div>
       <div class="setting-group">
-        <div class="setting-row"><span>Source des cartes<small>IGN Géoplateforme et MapLibre</small></span><span class="status-pill">En ligne</span></div>
+        <div class="setting-row"><span>Source des cartes<small>CARTO Positron · routes et repères, sans relief</small></span><span class="status-pill">En ligne</span></div>
         <div class="setting-row"><span>Source des points<small id="zoneSourceStatus">Données en attente</small></span><span class="status-pill" id="zoneStatus">En attente</span></div>
       </div>
       <p class="footnote">RouteGuard est une application personnelle. Les points de données sont fournis à titre informatif et peuvent évoluer. Les limitations applicables sont celles de la signalisation routière.</p>
@@ -243,7 +243,8 @@
   const GEOCODER = 'https://data.geopf.fr/geocodage/search';
   const DATAGOUV = 'https://www.data.gouv.fr/api/1/datasets/6712583387af110196942793/';
   const RADAR_RESOURCE_ID = '17f7cfd9-a5fe-4b6a-9f5d-3625feaa396e';
-  const IGN_STYLE = 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json';
+  // Fond clair CARTO Positron : routes et repères lisibles, sans relief ni ombrage de terrain.
+  const MAP_STYLE = {version:8,sources:{'carto-light':{type:'raster',tiles:['https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors © CARTO'}},layers:[{id:'carto-light-base',type:'raster',source:'carto-light',minzoom:0,maxzoom:20}]};
   const OVERPASS = 'https://overpass-api.de/api/interpreter';
   const STORAGE = {recent:'rg_recent_v3',settings:'rg_settings_v3',radars:'rg_radars_datagouv_v1'};
   const DEFAULTS = {alerts:true,voice:true,vibration:true,zones:true,lowData:false,vehicle:'petrol'};
@@ -266,7 +267,7 @@
 
   function initMap(){
     if(!window.maplibregl){toast('La bibliothèque cartographique n’a pas pu être chargée.');return}
-    map=new maplibregl.Map({container:'map',style:IGN_STYLE,center:[2.3,46.6],zoom:5.3,pitch:0,bearing:0,attributionControl:true,logoPosition:'bottom-left',maxPitch:65,dragRotate:false,cooperativeGestures:false});
+    map=new maplibregl.Map({container:'map',style:MAP_STYLE,center:[2.3,46.6],zoom:5.3,pitch:0,bearing:0,attributionControl:true,logoPosition:'bottom-left',maxPitch:65,dragRotate:false,cooperativeGestures:false});
     map.on('load',()=>{
       mapReady=true;
       try{
@@ -281,8 +282,7 @@
         map.on('click','rg-radar-points',e=>{const f=e.features?.[0];if(!f)return;const p=f.properties||{};const html=`<div style="font:14px -apple-system,Arial;min-width:190px"><strong>Point de données radar</strong><br>Numéro : ${escapeHtml(p.numero||'Non renseigné')}<br>Type : ${escapeHtml(p.type||'Non renseigné')}<br>VMA : ${p.vma?escapeHtml(p.vma)+' km/h':'Non renseignée'}<br>Mise en service : ${escapeHtml(p.date||'Non renseignée')}<br><small>Source : Ministère de l’Intérieur · data.gouv.fr</small></div>`;new maplibregl.Popup({closeButton:true,closeOnClick:true}).setLngLat(e.lngLat).setHTML(html).addTo(map)});
         map.on('click','rg-radar-clusters',e=>{const f=map.queryRenderedFeatures(e.point,{layers:['rg-radar-clusters']})[0];if(f){const id=f.properties.cluster_id;map.getSource('rg-zones').getClusterExpansionZoom(id,(err,zoom)=>{if(!err)map.easeTo({center:f.geometry.coordinates,zoom})})}});
         map.on('mouseenter','rg-radar-points',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','rg-radar-points',()=>map.getCanvas().style.cursor='');
-        map.addSource('rg-buildings',{type:'vector',tiles:['https://data.geopf.fr/tms/1.0.0/BDTOPO/{z}/{x}/{y}.pbf'],minzoom:15,maxzoom:18});
-        map.addLayer({id:'rg-buildings-3d',type:'fill-extrusion',source:'rg-buildings','source-layer':'batiment',minzoom:15,paint:{'fill-extrusion-color':'#e5e3dd','fill-extrusion-height':['to-number',['get','hauteur'],6],'fill-extrusion-opacity':.8}},'rg-routes-halo');
+        // Aucun relief, hillshade ou bâtiment 3D : fond cartographique clair et épuré.
       }catch(e){console.warn('Couches de carte',e)}
       renderZones();
       if(userPos)focusUser();
