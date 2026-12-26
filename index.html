@@ -18,7 +18,7 @@
     :root{color-scheme:light;--blue:#1677ee;--blue2:#dcecff;--green:#00b86b;--red:#df251b;--ink:#08090b;--muted:#85878b;--line:#111;--paper:#fff;--map:#eff6df;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Arial,sans-serif;color:var(--ink)}
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     html,body{margin:0;width:100%;height:100%;height:100dvh;overflow:hidden;background:#fff;overscroll-behavior:none}
-    button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #85b8ff;outline-offset:2px}
+    button,input{font:inherit}button{cursor:pointer;touch-action:manipulation}button:focus-visible,input:focus-visible{outline:3px solid #85b8ff;outline-offset:2px}
     #map{position:fixed;inset:0;background:var(--map);touch-action:none}
     .maplibregl-ctrl-bottom-left{bottom:calc(7px + var(--safe-bottom));left:8px}.maplibregl-ctrl-attrib{font-size:9px!important;opacity:.82}
     .maplibregl-ctrl-logo{display:none!important}
@@ -36,6 +36,7 @@
     .locate{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(108px + var(--safe-bottom));width:66px;height:66px;border-radius:50%;border:2px solid #111;background:#fff;box-shadow:0 2px 6px #0002;display:grid;place-items:center;touch-action:manipulation}
     .locate svg{width:35px;height:35px;stroke:#080808;fill:none;stroke-width:2.5}
     .sheet{position:fixed;z-index:20;left:0;right:0;bottom:var(--keyboard-inset,0px);height:var(--sheet-compact-height,min(48dvh,560px));background:#fff;border-radius:30px 30px 0 0;box-shadow:0 -4px 18px #00000012;transform:translateY(110%);transition:transform .28s cubic-bezier(.2,.8,.2,1),height .24s ease,bottom .18s ease;padding:26px 0 calc(12px + var(--safe-bottom));max-height:var(--sheet-max-height,88dvh);overflow:hidden;display:flex;flex-direction:column;pointer-events:auto;will-change:transform}
+    .sheet.dragging{transition:none}
     .sheet.expanded{height:var(--sheet-expanded-height,min(82dvh,800px))}
     .sheet.route-list-mode{height:var(--route-list-height,60dvh)}
     .sheet.route-carousel-mode{height:var(--route-carousel-height,36dvh)}
@@ -56,9 +57,14 @@
     .sheet.route-map-mode #routeModeTitle{margin:8px 0}
     .sheet.route-map-mode .eco-footer{font-size:14px;margin:6px 0 0}
     .sheet.open{transform:translateY(0)}
-    .sheet-handle{width:74px;height:4px;border-radius:6px;background:#b9b9b9;margin:0 auto 38px;flex:none;touch-action:none}
+    .sheet.dragging.open{transform:translateY(var(--sheet-drag,0px))}
+    .sheet-handle{position:relative;width:100%;height:46px;margin:-14px 0 24px;flex:none;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+    .sheet-handle:before{content:"";position:absolute;left:50%;top:50%;width:74px;height:5px;border-radius:6px;background:#b9b9b9;transform:translate(-50%,-50%)}
+    .sheet-handle:active{cursor:grabbing}
     .sheet-scroll{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 6.8% 14px;min-height:0}
-    .search-row{display:flex;align-items:center;gap:10px;margin-bottom:28px}
+    .search-row{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:10px;margin:0 -6.8% 28px;padding:0 6.8% 10px;background:#fff}
+    body.keyboard-open .sheet{box-shadow:0 -2px 14px #00000022}
+    body.keyboard-open .search-row{margin-bottom:16px;padding-bottom:8px}
     .search-field{height:62px;border:2px solid #111;border-radius:36px;display:flex;align-items:center;gap:10px;padding:0 12px;flex:1;min-width:0}
     .search-field svg{width:27px;height:27px;stroke:#111;fill:none;stroke-width:2.5;flex:none}
     .search-field input{border:0;outline:0;min-width:0;flex:1;font-size:19px;letter-spacing:.02em;color:#111;background:transparent}
@@ -147,7 +153,7 @@
     .loading{display:flex;align-items:center;gap:10px;color:#656565;font-size:14px;padding:12px 0}.spinner{width:18px;height:18px;border:2px solid #ddd;border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
     .empty{color:#888;text-align:center;font-size:14px;padding:18px 0}.footnote{font-size:12px;line-height:1.4;color:#888;margin:14px 0 0}.status-pill{display:inline-block;background:#eef4ff;color:#286ec4;border-radius:12px;padding:5px 9px;font-size:12px;font-weight:700;margin:4px 0}
     [hidden]{display:none!important}
-    @media(min-width:700px){.sheet{left:50%;right:auto;width:520px;transform:translate(-50%,110%);border-radius:30px 30px 0 0}.sheet.open{transform:translate(-50%,0)}.home-search{left:50%;right:auto;width:640px;transform:translateX(-50%)}.locate{right:calc(50% - 315px)}.nav-bottom{left:50%;right:auto;width:620px;transform:translateX(-50%)}.alert-overlay{align-items:center}.alert-card{min-height:85vh}}
+    @media(min-width:700px){.sheet{left:50%;right:auto;width:520px;transform:translate(-50%,110%);border-radius:30px 30px 0 0}.sheet.open{transform:translate(-50%,0)}.sheet.dragging.open{transform:translate(-50%,var(--sheet-drag,0px))}.home-search{left:50%;right:auto;width:640px;transform:translateX(-50%)}.locate{right:calc(50% - 315px)}.nav-bottom{left:50%;right:auto;width:620px;transform:translateX(-50%)}.alert-overlay{align-items:center}.alert-card{min-height:85vh}}
     @media(max-width:390px){.sheet-scroll{padding-left:24px;padding-right:24px}.home-search{left:7%;right:7%;gap:8px;padding:0 10px}.home-search input{font-size:16px}.home-search .icon-btn{width:42px;height:42px}}
     @media(max-height:700px){.sheet-handle{margin-bottom:25px}.section-title{margin:18px 0 10px}.route-card{min-height:84px}.depart{min-height:68px}}
   </style>
@@ -164,13 +170,13 @@
   </div>
 
   <section class="sheet" id="sheet" aria-label="Recherche et itinéraires">
-    <div class="sheet-handle"></div>
+    <div class="sheet-handle" role="button" tabindex="0" aria-label="Ajuster le panneau" aria-keyshortcuts="ArrowUp ArrowDown"></div>
     <div class="sheet-scroll" id="sheetContent">
       <div id="searchView">
         <div class="search-row">
           <div class="search-field">
             <svg viewBox="0 0 32 32"><circle cx="13.5" cy="13.5" r="9"/><path d="m21 21 8 8"/></svg>
-            <input id="query" placeholder="Recherchez sur le plan" autocomplete="off" aria-label="Destination">
+            <input id="query" placeholder="Recherchez sur le plan" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="search" enterkeyhint="search" aria-label="Destination">
             <button class="icon-btn clear-query" id="clearQuery" type="button" aria-label="Effacer" hidden><svg viewBox="0 0 28 28"><path d="m8 8 12 12M20 8 8 20"/></svg></button>
             <button class="icon-btn" id="mic" type="button" aria-label="Recherche vocale" aria-pressed="false"><svg viewBox="0 0 28 28"><rect x="10" y="3" width="8" height="15" rx="4"/><path d="M6 13a8 8 0 0 0 16 0M14 21v4M10 25h8"/></svg></button>
           </div>
@@ -313,6 +319,9 @@
     root.style.setProperty('--route-carousel-height',`${Math.min(height*(window.innerWidth<360?.52:.36),500)}px`);
     root.style.setProperty('--route-map-height',`${Math.min(height*(window.innerWidth<360?.38:.26),360)}px`);
     root.style.setProperty('--sheet-max-height',`${Math.min(height*.92,800)}px`);
+    const keyboardOpen=keyboardInset>80&&(document.activeElement===$('query')||document.activeElement===$('homeQuery'));
+    document.body.classList.toggle('keyboard-open',keyboardOpen);
+    if(keyboardOpen&&document.activeElement===$('query'))$('sheetContent').scrollTop=0;
   }
   function fmtDist(m){return m<1000?`${Math.max(0,Math.round(m/10)*10)} m`:`${(m/1000).toFixed(1).replace('.',',')} km`}
   function fmtDuration(seconds){const m=Math.max(1,Math.round(seconds/60));return m<60?`${m} min`:`${Math.floor(m/60)} h ${m%60} min`}
@@ -415,7 +424,7 @@
   function distanceFromUser(coords){if(!userPos)return 'Position non disponible';const d=distanceMeters([userPos.lat,userPos.lon],[coords[1],coords[0]]);return `À ${fmtDist(d)} de votre position`}
   function placeLocation(place){const distance=distanceFromUser(place.coords);return place.city?`${escapeHtml(place.city)} · ${escapeHtml(distance)}`:escapeHtml(distance)}
   function updateSearchControls(){const hasQuery=!!$('query').value.trim();$('clearQuery').hidden=!hasQuery;$('mic').hidden=hasQuery}
-  function openSearch({focusQuery=true}={}){if(view==='search'&&$('sheet').classList.contains('open'))return;view='search';$('homeScreen').hidden=true;$('navigationScreen').hidden=true;$('sheet').classList.add('open');$('sheet').classList.remove('expanded','route-list-mode','route-carousel-mode','route-map-mode');$('searchView').hidden=false;$('routeView').hidden=true;$('searchResults').hidden=true;$('searchDefault').hidden=false;$('searchError').hidden=true;$('searchLoading').hidden=true;$('query').value='';updateSearchControls();if(focusQuery)$('query').focus();renderRecent()}
+  function openSearch({focusQuery=true}={}){if(view==='search'&&$('sheet').classList.contains('open'))return;view='search';$('homeScreen').hidden=true;$('navigationScreen').hidden=true;$('sheet').classList.add('open');$('sheet').classList.remove('expanded','route-list-mode','route-carousel-mode','route-map-mode');$('searchView').hidden=false;$('routeView').hidden=true;$('searchResults').hidden=true;$('searchDefault').hidden=false;$('searchError').hidden=true;$('searchLoading').hidden=true;$('query').value='';updateSearchControls();if(focusQuery)$('query').focus({preventScroll:true});renderRecent()}
   function closeSheet(){if(view==='routes'){view='home';clearRoutes();$('sheet').classList.remove('open','expanded','route-list-mode','route-carousel-mode','route-map-mode');$('homeScreen').hidden=false;return}view='home';$('sheet').classList.remove('open','expanded','route-list-mode','route-carousel-mode','route-map-mode');$('homeScreen').hidden=false;$('query').blur()}
   function showSuggestions(items){
     $('sheet').classList.add('expanded');$('searchDefault').hidden=true;$('searchResults').hidden=false;$('searchLoading').hidden=true;$('searchError').hidden=true;
@@ -748,26 +757,50 @@
     $('closeSheet').onclick=closeSheet;$('locateBtn').onclick=()=>focusUser(true);$('homeMic').onclick=()=>{openSearch({focusQuery:false});voiceSearch()};$('mic').onclick=voiceSearch;
     $('query').addEventListener('input',()=>{clearTimeout(suggestionTimer);searchSequence++;updateSearchControls();const q=$('query').value.trim();if(q.length<3){$('sheet').classList.remove('expanded');$('searchDefault').hidden=false;$('searchResults').hidden=true;$('searchLoading').hidden=true;return}suggestionTimer=setTimeout(()=>searchNow(q),420)});
     $('query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(suggestionTimer);searchNow($('query').value)}});
-    $('clearQuery').onclick=()=>{$('query').value='';updateSearchControls();$('query').focus();$('sheet').classList.remove('expanded');$('searchResults').hidden=true;$('searchDefault').hidden=false};
+    $('clearQuery').onclick=()=>{$('query').value='';updateSearchControls();$('query').focus({preventScroll:true});$('sheet').classList.remove('expanded');$('searchResults').hidden=true;$('searchDefault').hidden=false};
     $('openSettingsFromSearch').onclick=()=>$('settingsOverlay').hidden=false;$('closeSettings').onclick=()=>$('settingsOverlay').hidden=true;
     $('settingsOverlay').addEventListener('click',e=>{if(e.target===$('settingsOverlay'))$('settingsOverlay').hidden=true});
     document.querySelectorAll('[data-setting]').forEach(input=>{input.checked=!!settings[input.dataset.setting];input.onchange=()=>{settings[input.dataset.setting]=input.checked;saveSettings();renderZones();if(!settings.alerts)hideZoneAlert()}});
     $('vehicle').value=settings.vehicle;$('vehicle').onchange=()=>{settings.vehicle=$('vehicle').value;saveSettings();toast('Motorisation mise à jour. Recalculez un itinéraire pour actualiser les émissions.')};
     $('navStop').onclick=stopNavigation;$('navCenter').onclick=()=>focusUser(true);$('navSound').onclick=()=>{settings.voice=!settings.voice;saveSettings();toast(settings.voice?'Guidage vocal activé':'Guidage vocal désactivé')};
     $('closeAlert').onclick=()=>{if(alertState)routeAlerted.add(alertState.id);hideZoneAlert()};$('editDestination').onclick=()=>{navigating=false;$('navigationScreen').hidden=true;clearRoutes();openSearch()};
-    const handle=$('sheet').querySelector('.sheet-handle');let dragStartY=null;
-    handle.addEventListener('pointerdown',e=>{dragStartY=e.clientY;handle.setPointerCapture(e.pointerId)});
-    handle.addEventListener('pointerup',e=>{
-      if(dragStartY===null)return;const delta=e.clientY-dragStartY;dragStartY=null;
+    const handle=$('sheet').querySelector('.sheet-handle');let sheetDrag=null;
+    const endSheetDrag=(e,cancelled=false)=>{
+      if(!sheetDrag)return;
+      const delta=Math.max(0,e.clientY-sheetDrag.startY),elapsed=Math.max(1,performance.now()-sheetDrag.startTime),velocity=(e.clientY-sheetDrag.lastY)/Math.max(1,performance.now()-sheetDrag.lastTime);
+      const total=e.clientY-sheetDrag.startY,fast=Math.abs(velocity)>.45||(elapsed<260&&Math.abs(total)>18);
+      $('sheet').classList.remove('dragging');$('sheet').style.removeProperty('--sheet-drag');sheetDrag=null;
+      if(cancelled)return;
       if(view==='routes'){
-        if(delta<-36)setRouteDisplayMode('list');
-        else if(delta>36&&routeDisplayMode==='list')setRouteDisplayMode('carousel');
-        else if(delta>36&&routeDisplayMode==='carousel')setRouteDisplayMode('map');
+        if(total<-28||(total<0&&fast))setRouteDisplayMode('list');
+        else if(total>28||(total>0&&fast)){
+          if(routeDisplayMode==='list')setRouteDisplayMode('carousel');
+          else if(routeDisplayMode==='carousel')setRouteDisplayMode('map');
+        }
         return;
       }
-      if(delta<-36)$('sheet').classList.add('expanded');else if(delta>36){if($('sheet').classList.contains('expanded'))$('sheet').classList.remove('expanded');else closeSheet()}
+      if(total<-28||(total<0&&fast))$('sheet').classList.add('expanded');
+      else if(total>28||(total>0&&fast)){
+        document.activeElement?.blur();
+        if($('sheet').classList.contains('expanded'))$('sheet').classList.remove('expanded');else closeSheet();
+      }
+    };
+    handle.addEventListener('pointerdown',e=>{if(!$('sheet').classList.contains('open'))return;e.preventDefault();sheetDrag={startY:e.clientY,lastY:e.clientY,startTime:performance.now(),lastTime:performance.now()};handle.setPointerCapture?.(e.pointerId);$('sheet').classList.add('dragging')});
+    handle.addEventListener('pointermove',e=>{
+      if(!sheetDrag)return;
+      const delta=e.clientY-sheetDrag.startY;
+      sheetDrag.lastY=e.clientY;sheetDrag.lastTime=performance.now();
+      $('sheet').style.setProperty('--sheet-drag',`${Math.max(0,delta)}px`);
     });
-    handle.addEventListener('pointercancel',()=>{dragStartY=null});
+    handle.addEventListener('pointerup',e=>endSheetDrag(e));
+    handle.addEventListener('pointercancel',e=>endSheetDrag(e,true));
+    handle.addEventListener('keydown',e=>{
+      if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;e.preventDefault();
+      if(view==='routes')setRouteDisplayMode(e.key==='ArrowUp'?'list':routeDisplayMode==='list'?'carousel':'map');
+      else e.key==='ArrowUp'?$('sheet').classList.add('expanded'):closeSheet();
+    });
+    $('query').addEventListener('focus',()=>setTimeout(()=>{syncVisualViewport();$('sheetContent').scrollTop=0},320));
+    $('query').addEventListener('blur',()=>setTimeout(syncVisualViewport,220));
     const carousel=$('routeCarousel');let swipeStart=null,suppressRouteClick=false;
     carousel.addEventListener('pointerdown',e=>{swipeStart={x:e.clientX,y:e.clientY}});
     carousel.addEventListener('pointerup',e=>{
