@@ -98,14 +98,18 @@ let busy=false;
 async function calculate(){
   if(busy)return;busy=true;lastCalc=Date.now();const to=dest;
   try{
-    const r=await fetch(`https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&start=${pos.lng},${pos.lat}&end=${to}&getSteps=true&geometryFormat=geojson&distanceUnit=meter&timeUnit=second`);
-    if(!r.ok)throw 0;const j=await r.json();if(to!==dest)return;
+    const get=async o=>{const r=await fetch(`https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=${o}&start=${pos.lng},${pos.lat}&end=${to}&getSteps=true&geometryFormat=geojson&distanceUnit=meter&timeUnit=second`);if(!r.ok)throw 0;return r.json()};
+    // Toujours le moins de kilomètres ; le trajet rapide sert de contrôle et de comparaison
+    const[court,rapide]=await Promise.all([get('shortest'),get('fastest').catch(()=>null)]);
+    const j=rapide&&rapide.distance<court.distance?rapide:court;
+    const extra=rapide?Math.round((j.duration-rapide.duration)/60):0;
+    if(to!==dest)return;
     const pts=j.geometry.coordinates.map(([x,y])=>L.latLng(y,x));
     let s=0;const cum=pts.map((p,i)=>s+=i?map.distance(pts[i-1],p):0);
     const raw=j.portions?.flatMap(p=>p.steps)??j.steps??[];
     const k=s/(raw.reduce((a,b)=>a+b.distance,0)||s);
     let d=0;const steps=raw.map(st=>{const o={...st,at:d*k};d+=st.distance;return o});
-    route={pts,cum,steps,total:s,duration:j.duration,said:new Set()};
+    route={pts,cum,steps,total:s,duration:j.duration,extra,said:new Set()};
     line?.remove();line=L.polyline(pts,{color:'#1650f5',weight:8}).addTo(map);
     $('form').hidden=true;list();
   }finally{busy=false}
@@ -147,7 +151,7 @@ function list(){
   route.radars=zones.filter(z=>b.contains(z.x)&&near(z.x).gap<60).map(z=>({z,at:cfg.legal?Math.max(0,near(z.c).at-z.len/2):near(z.x).at})).sort((a,b)=>a.at-b.at);
   $('total').textContent=route.radars.length+(cfg.legal?' zones de danger':' radars fixes');
   $('list').innerHTML=route.radars.map(r=>`<li><span>📷 ${cfg.legal?'Zone de danger':'Radar fixe'}</span><small>à ${fmt(r.at)}</small></li>`).join('');
-  $('sum').textContent=`${dur(route.duration)}, ${fmt(route.total)}`;draw();
+  $('sum').textContent=`Le plus court : ${fmt(route.total)}, ${dur(route.duration)}`+(route.extra>0?` (${route.extra} min de plus que le plus rapide)`:'');draw();
 }
 function preview(on){$('preview').hidden=!on;if(on)map.fitBounds(line.getBounds(),{paddingTopLeft:[20,110],paddingBottomRight:[20,320]})}
 function guide(){
