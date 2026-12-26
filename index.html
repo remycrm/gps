@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="RouteGuard — navigation personnelle et zones générales de vigilance en France.">
+  <meta name="description" content="RouteGuard — cartographie et consultation de données routières françaises.">
   <title>RouteGuard</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -198,7 +198,7 @@
       <div style="width:100%">
         <div class="alert-distance" id="alertDistance">500 m</div>
         <div class="progress-shell"><div class="progress-fill" id="alertFill"></div><div class="progress-car" id="alertCar"><svg viewBox="0 0 28 28"><path d="M4 17v-5l3-6h14l3 6v5M3 17h22v5H3zM7 17v-3h14v3M7 22v2M21 22v2"/></svg></div></div>
-        <div class="alert-footnote">La distance indique l'approche d'une zone générale de vigilance, pas l'emplacement d'un équipement de contrôle. Respectez toujours la signalisation.</div>
+        <div class="alert-footnote">Les informations cartographiques sont indicatives. Respectez toujours la signalisation routière.</div>
       </div>
     </div>
   </div>
@@ -210,7 +210,7 @@
         <label class="setting-row"><span>Alertes de vigilance<small>Notifications pendant un itinéraire</small></span><input type="checkbox" data-setting="alerts"></label>
         <label class="setting-row"><span>Alertes vocales<small>Guidage et messages audio</small></span><input type="checkbox" data-setting="voice"></label>
         <label class="setting-row"><span>Vibrations<small>Lorsque le navigateur le permet</small></span><input type="checkbox" data-setting="vibration"></label>
-        <label class="setting-row"><span>Affichage des zones<small>Marqueurs et périmètres généralisés</small></span><input type="checkbox" data-setting="zones"></label>
+        <label class="setting-row"><span>Points de données (consultation)<small>Positions GPS officielles, affichées en consultation cartographique</small></span><input type="checkbox" data-setting="zones"></label>
       </div>
       <div class="setting-group">
         <label class="setting-row"><span>Motorisation<small>Pour l'estimation des émissions</small></span><select id="vehicle"><option value="petrol">Essence</option><option value="diesel">Diesel</option><option value="hybrid">Hybride</option><option value="electric">Électrique</option></select></label>
@@ -218,9 +218,9 @@
       </div>
       <div class="setting-group">
         <div class="setting-row"><span>Source des cartes<small>IGN Géoplateforme et MapLibre</small></span><span class="status-pill">En ligne</span></div>
-        <div class="setting-row"><span>Source des zones<small id="zoneSourceStatus">Données en attente</small></span><span class="status-pill" id="zoneStatus">En attente</span></div>
+        <div class="setting-row"><span>Source des points<small id="zoneSourceStatus">Données en attente</small></span><span class="status-pill" id="zoneStatus">En attente</span></div>
       </div>
-      <p class="footnote">RouteGuard est une application personnelle. Les limites de vitesse, estimations d'émissions et informations de péage sont indicatives ; la signalisation routière et les conditions réelles prévalent.</p>
+      <p class="footnote">RouteGuard est une application personnelle. Les points de données sont fournis à titre informatif et peuvent évoluer. Les limitations applicables sont celles de la signalisation routière.</p>
       <button class="settings-close" id="closeSettings">Terminé</button>
     </div>
   </div>
@@ -241,11 +241,11 @@
   };
   const ROUTER = 'https://router.project-osrm.org/route/v1/driving/';
   const GEOCODER = 'https://data.geopf.fr/geocodage/search';
-  const KOUmoul = 'https://opendata.koumoul.com/data-fair/api/v1/datasets/liste-des-radars-fixes-en-france/lines?size=10000';
-  const DATAGOUV = 'https://www.data.gouv.fr/api/1/datasets/liste-des-radars-fixes-en-france/';
+  const DATAGOUV = 'https://www.data.gouv.fr/api/1/datasets/6712583387af110196942793/';
+  const RADAR_RESOURCE_ID = '17f7cfd9-a5fe-4b6a-9f5d-3625feaa396e';
   const IGN_STYLE = 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json';
   const OVERPASS = 'https://overpass-api.de/api/interpreter';
-  const STORAGE = {recent:'rg_recent_v3',settings:'rg_settings_v3',zones:'rg_zones_v3'};
+  const STORAGE = {recent:'rg_recent_v3',settings:'rg_settings_v3',radars:'rg_radars_datagouv_v1'};
   const DEFAULTS = {alerts:true,voice:true,vibration:true,zones:true,lowData:false,vehicle:'petrol'};
   let settings = {...DEFAULTS};
   let map, mapReady=false, gpsWatch=null, userPos=null, userMarker=null, heading=0, speedKmh=0, gpsAccuracy=999;
@@ -274,9 +274,13 @@
         map.addLayer({id:'rg-routes-halo',type:'line',source:'rg-routes',filter:['==',['get','selected'],true],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':13,'line-opacity':.95}});
         map.addLayer({id:'rg-routes-alternatives',type:'line',source:'rg-routes',filter:['==',['get','selected'],false],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#68a8f4','line-width':6,'line-opacity':.7}});
         map.addLayer({id:'rg-routes-selected',type:'line',source:'rg-routes',filter:['==',['get','selected'],true],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#1378f4','line-width':8,'line-opacity':1}});
-        map.addSource('rg-zones',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-        map.addLayer({id:'rg-zones-fill',type:'fill',source:'rg-zones',paint:{'fill-color':'#e12620','fill-opacity':.10}});
-        map.addLayer({id:'rg-zones-line',type:'line',source:'rg-zones',paint:{'line-color':'#e12620','line-width':2,'line-opacity':.6,'line-dasharray':[2,2]}});
+        map.addSource('rg-zones',{type:'geojson',data:{type:'FeatureCollection',features:[]},cluster:true,clusterMaxZoom:10,clusterRadius:42});
+        map.addLayer({id:'rg-radar-clusters',type:'circle',source:'rg-zones',filter:['has','point_count'],paint:{'circle-color':'#df251b','circle-radius':['step',['get','point_count'],15,20,19,100,24],'circle-stroke-width':2,'circle-stroke-color':'#fff'}});
+        map.addLayer({id:'rg-radar-cluster-count',type:'symbol',source:'rg-zones',filter:['has','point_count'],layout:{'text-field':['get','point_count_abbreviated'],'text-size':11},paint:{'text-color':'#fff'}});
+        map.addLayer({id:'rg-radar-points',type:'circle',source:'rg-zones',filter:['!', ['has','point_count']],paint:{'circle-color':'#df251b','circle-radius':['interpolate',['linear'],['zoom'],5,3,9,6,14,8],'circle-stroke-width':2,'circle-stroke-color':'#fff'}});
+        map.on('click','rg-radar-points',e=>{const f=e.features?.[0];if(!f)return;const p=f.properties||{};const html=`<div style="font:14px -apple-system,Arial;min-width:190px"><strong>Point de données radar</strong><br>Numéro : ${escapeHtml(p.numero||'Non renseigné')}<br>Type : ${escapeHtml(p.type||'Non renseigné')}<br>VMA : ${p.vma?escapeHtml(p.vma)+' km/h':'Non renseignée'}<br>Mise en service : ${escapeHtml(p.date||'Non renseignée')}<br><small>Source : Ministère de l’Intérieur · data.gouv.fr</small></div>`;new maplibregl.Popup({closeButton:true,closeOnClick:true}).setLngLat(e.lngLat).setHTML(html).addTo(map)});
+        map.on('click','rg-radar-clusters',e=>{const f=map.queryRenderedFeatures(e.point,{layers:['rg-radar-clusters']})[0];if(f){const id=f.properties.cluster_id;map.getSource('rg-zones').getClusterExpansionZoom(id,(err,zoom)=>{if(!err)map.easeTo({center:f.geometry.coordinates,zoom})})}});
+        map.on('mouseenter','rg-radar-points',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','rg-radar-points',()=>map.getCanvas().style.cursor='');
         map.addSource('rg-buildings',{type:'vector',tiles:['https://data.geopf.fr/tms/1.0.0/BDTOPO/{z}/{x}/{y}.pbf'],minzoom:15,maxzoom:18});
         map.addLayer({id:'rg-buildings-3d',type:'fill-extrusion',source:'rg-buildings','source-layer':'batiment',minzoom:15,paint:{'fill-extrusion-color':'#e5e3dd','fill-extrusion-height':['to-number',['get','hauteur'],6],'fill-extrusion-opacity':.8}},'rg-routes-halo');
       }catch(e){console.warn('Couches de carte',e)}
@@ -417,55 +421,70 @@
   function nearestOnRoute(point,coords,cum){let best={distance:Infinity,progress:0,index:0};for(let i=1;i<coords.length;i++){const a=coords[i-1],b=coords[i],lat0=point[0]*Math.PI/180,k=111320,ax=(a[0]-point[1])*k*Math.cos(lat0),ay=(a[1]-point[0])*k,bx=(b[0]-point[1])*k*Math.cos(lat0),by=(b[1]-point[0])*k,dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1))),px=ax+t*dx,py=ay+t*dy,d=Math.hypot(px,py),seg=cum[i]-cum[i-1];if(d<best.distance)best={distance:d,progress:cum[i-1]+seg*t,index:i}}return best}
 
   async function loadRouteZones(routeList){
-    routeZones=[];if(!settings.zones){renderZones();return}
+    // Les points exacts sont une couche de consultation cartographique uniquement.
+    // Ils ne sont jamais transformés en déclencheurs d'alerte pendant la navigation.
+    routeZones=[];
     await loadVigilanceData();
-    if(!zones.length){renderZones();return}
-    const allCoords=routeList.flatMap(r=>r.coordinates);if(!allCoords.length)return;
+    const allCoords=routeList.flatMap(r=>r.coordinates||[]);if(!allCoords.length)return;
     const minLon=Math.min(...allCoords.map(p=>p[0]))-.04,maxLon=Math.max(...allCoords.map(p=>p[0]))+.04,minLat=Math.min(...allCoords.map(p=>p[1]))-.04,maxLat=Math.max(...allCoords.map(p=>p[1]))+.04;
-    const relevant=zones.filter(z=>z.lon>=minLon&&z.lon<=maxLon&&z.lat>=minLat&&z.lat<=maxLat);
-    const bestRoute=routeList[0],cum=cumulativeDistances(bestRoute.coordinates);
-    routeZones=relevant.map(z=>{const nearestByRoute=routeList.map(r=>({routeId:r.id,...nearestOnRoute([z.lat,z.lon],r.coordinates,cumulativeDistances(r.coordinates))}));const nearest=nearestByRoute.reduce((a,b)=>a.distance<=b.distance?a:b);return{...z,nearest,nearestByRoute}}).filter(z=>z.nearest.distance<z.radius+2500).sort((a,b)=>a.nearest.progress-b.nearest.progress).slice(0,30);
+    routeZones=zones.filter(z=>z.lon>=minLon&&z.lon<=maxLon&&z.lat>=minLat&&z.lat<=maxLat);
+    $('zoneCount').textContent=routeZones.length;
     renderZones();
   }
 
   function renderZones(){
     if(!mapReady)return;
     if(!settings.zones){setGeoSource('rg-zones',[]);zoneMarkers.forEach(m=>m.remove());zoneMarkers=[];return}
-    const bounds=map.getBounds();const items=routeZones.length?routeZones:zones.filter(z=>map.getZoom()>7&&bounds.contains([z.lon,z.lat])).slice(0,700);
-    const features=items.map(z=>circleFeature([z.lon,z.lat],z.radius));setGeoSource('rg-zones',features);
-    zoneMarkers.forEach(m=>m.remove());zoneMarkers=[];
-    if(map.getZoom()>7){items.slice(0,180).forEach(z=>{const el=document.createElement('div');el.style.cssText='width:12px;height:12px;border-radius:50%;background:#df251b;border:2px solid #fff;box-shadow:0 1px 5px #0005';zoneMarkers.push(new maplibregl.Marker({element:el}).setLngLat([z.lon,z.lat]).addTo(map))})}
+    const bounds=map.getBounds();
+    const items=zones.filter(z=>bounds.contains([z.lon,z.lat]));
+    const features=items.map(z=>({type:'Feature',properties:{numero:z.numero,type:z.type,date:z.date,vma:z.vma||'',id:z.id},geometry:{type:'Point',coordinates:[z.lon,z.lat]}}));
+    setGeoSource('rg-zones',features);
+    // Les points sont rendus par la couche GeoJSON avec clustering natif de MapLibre.
   }
 
   async function loadVigilanceData(){
     if(zones.length)return;
-    try{const cached=JSON.parse(localStorage.getItem(STORAGE.zones)||'null');if(cached?.zones?.length){zones=cached.zones;$('zoneStatus').textContent='En cache';$('zoneSourceStatus').textContent='Copie locale · '+cached.date;}}
-    catch{}
+    try{
+      const cached=JSON.parse(localStorage.getItem(STORAGE.radars)||'null');
+      if(cached?.radars?.length){zones=cached.radars;$('zoneStatus').textContent='En cache';$('zoneSourceStatus').textContent='data.gouv.fr · '+zones.length+' points';renderZones();}
+    }catch{}
     if(zones.length&&settings.lowData)return;
     try{
-      let rows=[];
-      // Source Koumoul demandée ; le point de données est ensuite agrégé en zones étendues.
-      const r=await fetch(KOUmoul,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('Koumoul indisponible');const d=await r.json();rows=extractRecords(d);
-      if(!rows.length)throw new Error('Format Koumoul non reconnu');
-      zones=generalizeRecords(rows);try{localStorage.setItem(STORAGE.zones,JSON.stringify({zones,date:new Date().toISOString()}))}catch{}
-      $('zoneStatus').textContent='À jour';$('zoneSourceStatus').textContent='Koumoul · '+rows.length+' enregistrements';
+      const metaResponse=await fetch(DATAGOUV,{headers:{Accept:'application/json'}});
+      if(!metaResponse.ok)throw new Error('Métadonnées data.gouv.fr indisponibles');
+      const metadata=await metaResponse.json();
+      const resources=metadata.resources||[];
+      let resource=resources.find(r=>r.id===RADAR_RESOURCE_ID)||resources.filter(r=>/csv/i.test(r.format||'')&&/12[-_]2025|2025/i.test((r.title||r.title_fr||r.url||''))).sort((a,b)=>String(b.last_modified||b.published||'').localeCompare(String(a.last_modified||a.published||'')))[0];
+      if(!resource)resource=resources.filter(r=>/csv/i.test(r.format||'')).sort((a,b)=>String(b.last_modified||'').localeCompare(String(a.last_modified||'')))[0];
+      if(!resource?.url)throw new Error('Ressource CSV officielle introuvable');
+      const csvResponse=await fetch(resource.url,{headers:{Accept:'text/csv,text/plain,*/*'}});
+      if(!csvResponse.ok)throw new Error('Téléchargement CSV indisponible');
+      const csv=await csvResponse.text();
+      const rows=parseCsv(csv);
+      zones=normalizeRadarRecords(rows);
+      if(!zones.length)throw new Error('Aucun point GPS exploitable dans le CSV');
+      try{localStorage.setItem(STORAGE.radars,JSON.stringify({radars:zones,date:new Date().toISOString(),resource:resource.id||RADAR_RESOURCE_ID}))}catch{}
+      $('zoneStatus').textContent='À jour';$('zoneSourceStatus').textContent='data.gouv.fr · '+zones.length+' points';
+      renderZones();
     }catch(e){
-      if(!zones.length){try{const metadata=await(await fetch(DATAGOUV)).json();const csvResource=(metadata.resources||[]).filter(x=>/csv/i.test(x.format||'')).sort((a,b)=>String(b.last_modified||'').localeCompare(String(a.last_modified||'')))[0];if(!csvResource)throw 0;const csv=await(await fetch(csvResource.url)).text();const rows=parseCsv(csv);zones=generalizeRecords(rows);try{localStorage.setItem(STORAGE.zones,JSON.stringify({zones,date:new Date().toISOString()}))}catch{}$('zoneStatus').textContent='Source de secours';$('zoneSourceStatus').textContent='Copie CSV publique';}catch{$('zoneStatus').textContent='Indisponible';$('zoneSourceStatus').textContent='Koumoul / CSV indisponibles'}}
+      console.warn('Chargement data.gouv.fr',e);
+      $('zoneStatus').textContent=zones.length?'Cache':'Indisponible';
+      $('zoneSourceStatus').textContent=zones.length?'Copie locale · '+zones.length+' points':'API / CSV indisponibles';
+      if(zones.length)renderZones();
     }
   }
-  function extractRecords(data){let rows=Array.isArray(data)?data:Array.isArray(data.results)?data.results:Array.isArray(data.lines)?data.lines:Array.isArray(data.records)?data.records:[];return rows.map(r=>r?.fields||r?._source||r?.record||r).filter(Boolean)}
-  function parseCsv(csv){const lines=csv.trim().split(/\r?\n/);if(lines.length<2)return[];const sep=lines[0].includes(';')?';':',';const headers=splitCsvLine(lines.shift(),sep).map(x=>x.toLowerCase());return lines.map(line=>{const vals=splitCsvLine(line,sep),o={};headers.forEach((h,i)=>o[h]=vals[i]);return o})}
+  function normalizeRadarRecords(rows){
+    const normKey=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+    return rows.map((r,i)=>{
+      const o={};for(const[k,v]of Object.entries(r||{}))o[normKey(k)]=v;
+      const lat=Number(String(o.latitude??o.lat??'').replace(',','.'));
+      const lon=Number(String(o.longitude??o.lon??o.lng??'').replace(',','.'));
+      if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+      return {id:String(o.numeroderadar??o.numeroradar??o.numero??o.id??i),numero:String(o.numeroderadar??o.numeroradar??o.numero??o.id??'—'),type:String(o.typederadar??o.type??'Non renseigné'),date:String(o.datedemiseenservice??o.datedemiseenservice??o.date??'Non renseignée'),vma:Number(o.vma)||null,lat,lon};
+    }).filter(Boolean);
+  }
+  function parseCsv(csv){const lines=csv.replace(/^\uFEFF/,'').trim().split(/\r?\n/);if(lines.length<2)return[];const sep=lines[0].includes(';')?';':',';const headers=splitCsvLine(lines.shift(),sep).map(x=>x.trim());return lines.map(line=>{const vals=splitCsvLine(line,sep),o={};headers.forEach((h,i)=>o[h]=vals[i]);return o})}
   function splitCsvLine(line,sep){const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++}else if(c==='"')q=!q;else if(c===sep&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out}
-  function generalizeRecords(rows){
-    const grid=new Map();for(const r of rows){const o={};for(const[k,v]of Object.entries(r||{}))o[String(k).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')]=v;
-      const lat=Number(String(o.latitude??o.lat??'').replace(',','.')),lon=Number(String(o.longitude??o.lon??o.lng??'').replace(',','.'));if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)continue;
-      const vma=Number(o.vma??o.vitesse??o.vitesse_maximale??0)||0;
-      // Agrégation spatiale en cellules larges (environ 4 à 6 km) : aucune coordonnée de radar n'est conservée ni rendue.
-      const cellLat=.035,cellLon=.05/Math.max(.35,Math.cos(lat*Math.PI/180));const gx=Math.floor(lon/cellLon),gy=Math.floor(lat/cellLat),key=gx+':'+gy;
-      if(!grid.has(key))grid.set(key,{lat:(gy+.5)*cellLat,lon:(gx+.5)*cellLon,count:0,limits:[],types:new Set()});const g=grid.get(key);g.count++;if(vma>0)g.limits.push(vma);if(o.type)g.types.add(o.type);
-    }
-    return [...grid.values()].map((g,i)=>{const freq=new Map();g.limits.forEach(v=>freq.set(v,(freq.get(v)||0)+1));const common=[...freq].sort((a,b)=>b[1]-a[1])[0];return{id:'zone-'+i,lat:g.lat,lon:g.lon,radius:1800,count:g.count,vma:common&&common[1]>=Math.ceil(g.limits.length*.7)?common[0]:null,types:[...g.types]}});
-  }
 
   function renderRoutesOnMap(){
     if(!mapReady)return;const features=routes.map((r,i)=>({type:'Feature',properties:{id:i,selected:i===selectedRouteIndex},geometry:{type:'LineString',coordinates:r.coordinates}}));setGeoSource('rg-routes',features);
@@ -477,26 +496,28 @@
   function selectRoute(i){if(!routes[i])return;selectedRouteIndex=i;activeRoute=routes[i];renderRouteChoices();renderRoutesOnMap()}
   function clearRoutes(){routes=[];activeRoute=null;routeZones=[];setGeoSource('rg-routes',[]);setGeoSource('rg-zones',[]);routeMarkers.forEach(m=>m.remove());routeMarkers=[];renderZones()}
 
-  function startNavigation(i){selectRoute(i);if(!userPos){toast('Position GPS indisponible.');return}if(!activeRoute)return;navigating=true;view='navigation';navProgress=0;nextStepIndex=0;alertState=null;routeAlerted.clear();spokenTurns=new Set();offRouteCount=0;activeRoute.cumulative=cumulativeDistances(activeRoute.coordinates);latestSteps=buildStepPositions(activeRoute);$('sheet').classList.remove('open');$('navigationScreen').hidden=false;$('homeScreen').hidden=true;wake();map.easeTo({center:[userPos.lon,userPos.lat],zoom:17.2,pitch:58,bearing:heading,duration:900});updateNavigation();speak('Navigation démarrée');}
+  function startNavigation(i){selectRoute(i);if(!userPos){toast('Position GPS indisponible.');return}if(!activeRoute)return;navigating=true;renderZones();view='navigation';navProgress=0;nextStepIndex=0;alertState=null;routeAlerted.clear();spokenTurns=new Set();offRouteCount=0;activeRoute.cumulative=cumulativeDistances(activeRoute.coordinates);latestSteps=buildStepPositions(activeRoute);$('sheet').classList.remove('open');$('navigationScreen').hidden=false;$('homeScreen').hidden=true;wake();map.easeTo({center:[userPos.lon,userPos.lat],zoom:17.2,pitch:58,bearing:heading,duration:900});updateNavigation();speak('Navigation démarrée');}
   function buildStepPositions(route){let n=0;const out=[];for(const leg of route.steps){n+=Number(leg.distance)||0;out.push({at:n,step:leg})}return out}
   function nearestProgress(route){if(!userPos||!route)return{progress:0,distance:Infinity,index:0};return nearestOnRoute([userPos.lat,userPos.lon],route.coordinates,route.cumulative||cumulativeDistances(route.coordinates))}
   function directionText(step){const m=step?.maneuver||{},mod=m.modifier||'',type=m.type||'';if(type==='arrive')return'Vous êtes arrivé';if(type==='roundabout'||type==='rotary')return'Prenez le rond-point';if(type==='merge')return'Insérez-vous';if(type==='off ramp')return'Prenez la sortie';if(type==='on ramp')return'Prenez la bretelle';const mapText={left:'Tournez à gauche',right:'Tournez à droite','slight left':'Serrez à gauche','slight right':'Serrez à droite','sharp left':'Tournez franchement à gauche','sharp right':'Tournez franchement à droite','uturn':'Faites demi-tour','straight':'Continuez tout droit'};return mapText[mod]||'Continuez tout droit'}
   function updateNavigation(){
     if(!navigating||!activeRoute||!userPos)return;
     const nearest=nearestProgress(activeRoute);navProgress=nearest.progress;const total=activeRoute.distance;const remaining=Math.max(0,total-navProgress);
-    const zoneNow=routeZones.find(z=>distanceMeters([userPos.lat,userPos.lon],[z.lat,z.lon])<=z.radius&&z.vma);$('navLimitBadge').hidden=!zoneNow;$('navLimit').textContent=zoneNow?zoneNow.vma:'—';const nextIndex=latestSteps.findIndex(s=>s.at>navProgress+15);const next=nextIndex>=0?latestSteps[nextIndex]:null;const step=next?.step;const instruction=step?directionText(step):'Arrivée';const stepDistance=next?Math.max(0,next.at-navProgress):remaining;
+    $('navLimitBadge').hidden=true;const nextIndex=latestSteps.findIndex(s=>s.at>navProgress+15);const next=nextIndex>=0?latestSteps[nextIndex]:null;const step=next?.step;const instruction=step?directionText(step):'Arrivée';const stepDistance=next?Math.max(0,next.at-navProgress):remaining;
     if(next&&stepDistance<=420&&!spokenTurns.has(nextIndex)){spokenTurns.add(nextIndex);speak(`Dans ${Math.max(20,Math.round(stepDistance/10)*10)} mètres, ${instruction.toLowerCase()}`)}
     if(nearest.distance>Math.max(85,gpsAccuracy*1.5))offRouteCount++;else offRouteCount=0;
     if(offRouteCount>=4&&!rerouting){rerouteFromCurrentPosition();}
     $('streetName').textContent=step?.name||instruction;$('navArrow').textContent=step?.maneuver?.modifier?.includes('left')?'↰':step?.maneuver?.modifier?.includes('right')?'↱':'➤';
     const remainingSeconds=activeRoute.duration*(remaining/Math.max(total,1));$('navArrival').textContent=arrivalTime(remainingSeconds);$('navDuration').textContent=fmtDuration(remainingSeconds);$('navRemaining').textContent=(remaining/1000).toFixed(0);
     if(Date.now()-lastNavCamera>1200&&mapReady){lastNavCamera=Date.now();map.easeTo({center:[userPos.lon,userPos.lat],zoom:17.2,pitch:58,bearing:heading,duration:450})}
-    checkZoneAlert(nearest.progress);
+    // Aucun avertissement de contrôle n'est déclenché à partir des points exacts consultables sur la carte.
     if(remaining<35){toast('Vous approchez de votre destination.');}
     if(remaining<20){finishNavigation()}
   }
   const routeAlerted=new Set();
   function checkZoneAlert(progress){
+    // Réservé aux événements routiers généraux ; les données radar exactes ne déclenchent aucune alerte.
+    return;
     if(!settings.alerts||!settings.zones||!routeZones.length||!activeRoute)return;
     const localZones=routeZones.map(z=>{const n=nearestOnRoute([z.lat,z.lon],activeRoute.coordinates,activeRoute.cumulative);const entry=Math.max(0,n.progress-z.radius);return{...z,nearest:n,entry}}).filter(z=>z.nearest.distance<z.radius+2500).sort((a,b)=>a.entry-b.entry);
     const next=localZones.find(z=>!routeAlerted.has(z.id)&&z.entry-progress>=-200&&z.entry-progress<=500);
@@ -533,7 +554,7 @@
     map?.on('dragstart',()=>{if(navigating)toast('Recentrage disponible avec le bouton de position.')});
   }
 
-  function boot(){loadLocal();initMap();bindUI();renderRecent();requestGps();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker',e));}
+  function boot(){loadLocal();initMap();bindUI();renderRecent();loadVigilanceData();requestGps();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker',e));}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
 </script>
