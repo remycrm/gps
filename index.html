@@ -37,9 +37,10 @@
     .locate svg{width:35px;height:35px;stroke:#080808;fill:none;stroke-width:2.5}
     .sheet{position:fixed;z-index:20;left:0;right:0;bottom:var(--keyboard-inset,0px);height:var(--sheet-current-height,var(--sheet-compact-height,min(48dvh,560px)));background:#fff;border-radius:30px 30px 0 0;box-shadow:0 -4px 18px #00000012;transform:translateY(110%);transition:transform .28s cubic-bezier(.2,.8,.2,1),height .24s ease,bottom .18s ease;padding:26px 0 calc(12px + var(--safe-bottom));max-height:var(--sheet-max-height,88dvh);overflow:hidden;display:flex;flex-direction:column;pointer-events:auto;will-change:transform}
     .sheet.dragging{transition:none}
-    .sheet.search-mode{top:calc(var(--safe-top) + 8px);bottom:var(--keyboard-inset,0px);height:auto;max-height:none}
+    .sheet.search-mode{top:calc(var(--safe-top) + 8px);bottom:auto;height:var(--search-sheet-height);max-height:none}
     .sheet.search-mode .sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
     .sheet.search-mode .search-row{position:sticky;top:0}
+    body.keyboard-open .sheet.search-mode .sheet-scroll{flex:0 0 var(--search-visible-content-height);height:var(--search-visible-content-height);max-height:var(--search-visible-content-height)}
     .sheet.route-carousel-mode .edit-destination{display:none}
     .sheet.route-carousel-mode .route-intro{min-height:0;margin-bottom:8px;padding-right:88px}
     .sheet.route-carousel-mode .sheet-header{font-size:18px}
@@ -321,7 +322,7 @@
   let map, mapReady=false, gpsWatch=null, userPos=null, userMarker=null, heading=0, compassHeading=null, compassListening=false, directionKnown=false, speedKmh=0, gpsAccuracy=999;
   let view='home', selectedPlace=null, routes=[], selectedRouteIndex=0, activeRoute=null, routeDisplayMode='list', carouselRouteIndex=0, mapSelectionTouched=false, navigating=false, navProgress=0, nextStepIndex=0;
   let recent = [], suggestionTimer=null, lastGeocode=0, searchSequence=0, routeRequestSequence=0, zones=[], routeZones=[], lastRouteRequest=0, alertState=null, alertTimer=null;
-  let routeMarkers=[], zoneMarkers=[], toastTimer=null, latestSteps=[], lastNavCamera=0, sheetFitFrame=null;
+  let routeMarkers=[], zoneMarkers=[], toastTimer=null, latestSteps=[], lastNavCamera=0, sheetFitFrame=null, layoutViewportHeight=window.innerHeight;
   let wakeLock=null, voiceRecognition=null, spokenTurns=new Set(), offRouteCount=0, rerouting=false;
   const vehicleFactors = {petrol:180,diesel:170,hybrid:115,electric:35}; // g CO2e/km, estimation paramétrique indicative
 
@@ -330,10 +331,15 @@
     const viewport=window.visualViewport,height=viewport?.height||window.innerHeight;
     const keyboardInset=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;
     const root=document.documentElement;
+    const focusedSearch=document.activeElement===$('query')||document.activeElement===$('homeQuery');
+    const keyboardOpen=focusedSearch&&(keyboardInset>80||height<layoutViewportHeight-80);
+    if(!keyboardOpen)layoutViewportHeight=window.innerHeight;
+    const safeTop=parseFloat(getComputedStyle(root).getPropertyValue('--safe-top'))||0;
     root.style.setProperty('--keyboard-inset',`${keyboardInset}px`);
     root.style.setProperty('--sheet-compact-height',`${Math.min(height*(height<700?.56:.48),560)}px`);
     root.style.setProperty('--sheet-max-height',`${Math.min(height*.94,820)}px`);
-    const keyboardOpen=keyboardInset>80&&(document.activeElement===$('query')||document.activeElement===$('homeQuery'));
+    root.style.setProperty('--search-sheet-height',`${Math.max(180,layoutViewportHeight-safeTop-8)}px`);
+    root.style.setProperty('--search-visible-content-height',`${Math.max(110,(viewport?.offsetTop||0)+height-safeTop-8-sheetChromeHeight())}px`);
     document.body.classList.toggle('keyboard-open',keyboardOpen);
     scheduleSheetHeight();
   }
@@ -461,7 +467,7 @@
   function distanceFromUser(coords){if(!userPos)return 'Position non disponible';const d=distanceMeters([userPos.lat,userPos.lon],[coords[1],coords[0]]);return `À ${fmtDist(d)} de votre position`}
   function placeLocation(place){const distance=distanceFromUser(place.coords);return place.city?`${escapeHtml(place.city)} · ${escapeHtml(distance)}`:escapeHtml(distance)}
   function updateSearchControls(){const hasQuery=!!$('query').value.trim();$('clearQuery').hidden=!hasQuery;$('mic').hidden=hasQuery}
-  function openSearch({focusQuery=true}={}){if(view==='search'&&$('sheet').classList.contains('open'))return;view='search';$('homeScreen').hidden=true;$('navigationScreen').hidden=true;$('sheet').classList.add('open','search-mode');$('sheet').classList.remove('expanded','route-list-mode','route-carousel-mode','route-map-mode');$('searchView').hidden=false;$('routeView').hidden=true;$('searchResults').hidden=true;$('searchDefault').hidden=false;$('searchError').hidden=true;$('searchLoading').hidden=true;$('query').value='';updateSearchControls();if(focusQuery)$('query').focus({preventScroll:true});renderRecent()}
+  function openSearch({focusQuery=true}={}){if(view==='search'&&$('sheet').classList.contains('open'))return;view='search';$('homeScreen').hidden=true;$('navigationScreen').hidden=true;$('sheet').classList.add('open','search-mode');$('sheet').classList.remove('expanded','route-list-mode','route-carousel-mode','route-map-mode');$('sheetContent').scrollTop=0;$('searchView').hidden=false;$('routeView').hidden=true;$('searchResults').hidden=true;$('searchDefault').hidden=false;$('searchError').hidden=true;$('searchLoading').hidden=true;$('query').value='';updateSearchControls();if(focusQuery)$('query').focus({preventScroll:true});renderRecent()}
   function closeSheet(){if(view==='routes'){view='home';clearRoutes();$('sheet').classList.remove('open','search-mode','expanded','route-list-mode','route-carousel-mode','route-map-mode');$('homeScreen').hidden=false;return}view='home';$('sheet').classList.remove('open','search-mode','expanded','route-list-mode','route-carousel-mode','route-map-mode');$('homeScreen').hidden=false;$('query').blur()}
   function showSuggestions(items){
     $('sheet').classList.add('expanded');$('searchDefault').hidden=true;$('searchResults').hidden=false;$('searchLoading').hidden=true;$('searchError').hidden=true;
@@ -541,7 +547,7 @@
     if(!userPos){toast('Activez votre position pour calculer un trajet depuis votre emplacement.');requestGps();return}
     if(!place?.coords){toast('Cette destination ne possède pas de coordonnées.');return}
     $('query').blur();
-    $('query').blur();selectedPlace=place;saveRecent(place);view='routes';routes=[];activeRoute=null;selectedRouteIndex=0;carouselRouteIndex=0;$('searchView').hidden=true;$('routeView').hidden=false;$('sheet').classList.add('open');$('homeScreen').hidden=true;$('destinationName').textContent=place.name;$('destinationCategory').textContent=place.category||'Destination';setRouteDisplayMode('list');
+    $('query').blur();$('sheetContent').scrollTop=0;selectedPlace=place;saveRecent(place);view='routes';routes=[];activeRoute=null;selectedRouteIndex=0;carouselRouteIndex=0;$('searchView').hidden=true;$('routeView').hidden=false;$('sheet').classList.add('open');$('homeScreen').hidden=true;$('destinationName').textContent=place.name;$('destinationCategory').textContent=place.category||'Destination';setRouteDisplayMode('list');
     $('routeOptions').innerHTML='<div class="loading"><span class="spinner"></span>Calcul des itinéraires…</div>';
     $('routeDisclaimer').textContent='Recherche des alternatives, estimation des émissions et vérification des éventuels péages.';
     const requestId=++routeRequestSequence;
